@@ -128,6 +128,7 @@ build your blueprint locally. The available commands are:
 * `leanblueprint pdf` to build the pdf version (this requires a TeX installation
   of course).
 * `leanblueprint web` to build the web version
+* `leanblueprint webview` to build the optional single-page reader described below (run `leanblueprint web` first)
 * `leanblueprint checkdecls` to check that every Lean declaration name that appear
   in the blueprint exist in the project (or in a dependency of the project such
   as Mathlib). This requires a compiled Lean project, so make sure to run `lake build` beforehand.
@@ -141,6 +142,44 @@ build your blueprint locally. The available commands are:
 Note: plasTeX does not call BibTeX. If you have a bibliography, you should use
 `leanblueprint pdf` before `leanblueprint web` to get it to work in the web
 version (and redo it when you add a reference).
+
+### Single-page web reader
+
+After `leanblueprint web` has produced `blueprint/web/`, run
+
+```
+leanblueprint webview
+```
+
+to build `blueprint/webapp/`, a static single-page reader that leaves the
+original `blueprint/web/` untouched. It uses the same Graphviz dependency
+graph (with the d3-graphviz files copied from the generated site into
+`webapp/vendor/`), and adds hover previews of statements, ancestor/descendant
+highlighting, a detail panel with proofs and clickable dependencies, search
+(press `/` to focus), deep links such as `webapp/#my-theorem`, and a responsive
+layout. Links back to the original `web/index.html` and
+`web/dep_graph_document.html` pages are kept.
+
+Useful options:
+
+* `--web-dir DIR` / `--out DIR` — input and output directories
+  (defaults: `blueprint/web`, `blueprint/webapp`).
+* `--keypath LABEL` — add a “critical path” toggle that highlights a label and
+  all its ancestors. Repeat the option or separate labels with commas.
+* `--paper FILE` — optional original TeX source used to show a label’s line
+  and section. This is an optional enhancement: without it no source locations
+  are shown. `--paper-encoding` selects its encoding (default: auto-detect);
+  labels not found in the source are marked honestly.
+* `--title TEXT` / `--authors TEXT` — override the title and authors read from
+  the generated HTML.
+
+Serve the result with any static file server, for example
+`python -m http.server 8000 -d blueprint/webapp`, and open
+`http://localhost:8000/`. The reader needs JavaScript; MathJax is loaded from
+its CDN, while everything else (including the graph renderer) is local.
+Add `blueprint/webapp/` to your project’s `.gitignore` if you do not want the
+generated reader committed. Run the reader’s tests with
+`python -m pytest tests/test_webview.py`.
 
 ## Editing the blueprint
 
