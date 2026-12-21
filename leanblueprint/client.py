@@ -547,6 +547,54 @@ def serve() -> None:
     os.chdir(cwd)
 
 
+@cli.command("webview")
+@click.option("--web-dir", default=None, type=click.Path(file_okay=False, path_type=Path),
+              help="Compiled leanblueprint web output (default: blueprint/web).")
+@click.option("--out", default=None, type=click.Path(file_okay=False, path_type=Path),
+              help="Output directory (default: blueprint/webapp).")
+@click.option("--paper", default=None, type=click.Path(dir_okay=False, path_type=Path),
+              help="Optional original .tex source for label → line/section mapping.")
+@click.option("--paper-encoding", default="auto", show_default=True,
+              help="Encoding of the paper source (default: auto-detect).")
+@click.option("--keypath", multiple=True,
+              help="Root label(s) for the critical-path toggle; repeat or comma-separate.")
+@click.option("--title", default=None, help="Override the title read from the web index.")
+@click.option("--authors", default=None, help="Override the authors read from the web index.")
+def webview_command(web_dir, out, paper, paper_encoding, keypath, title, authors):
+    """Build a searchable single-page reader from compiled blueprint HTML.
+
+    The reader is a static site (HTML/CSS/JS plus data.json) with the original
+    Graphviz dependency graph, hover previews, search, deep links and optional
+    links back to the plain leanblueprint pages.
+    """
+    from .webview import BuildError, build_data, build_webapp
+
+    target = web_dir if web_dir is not None else blueprint_root / "web"
+    target_out = out if out is not None else blueprint_root / "webapp"
+    roots = []
+    for raw in keypath:
+        roots.extend(part.strip() for part in str(raw).split(",") if part.strip())
+    try:
+        data = build_data(
+            target,
+            paper=paper,
+            paper_encoding=paper_encoding,
+            keypath=roots,
+            title=title,
+            authors=authors,
+        )
+        build_webapp(data, web_dir=target, out_dir=target_out)
+    except BuildError as exc:
+        error(f"webview build failed: {exc}")
+        return
+    counts = data["counts"]
+    console.print(
+        f"webview built: {target_out} | {counts['items']} items | "
+        f"{counts['graph_nodes']} graph nodes | {counts['edges']} edges | "
+        f"{counts['proofs']} proofs"
+    )
+
+
 def safe_cli():
     try:
         cli()  # pylint: disable=no-value-for-parameter

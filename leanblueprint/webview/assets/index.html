@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="A single-page Lean blueprint reader: dependency graph, source locations, search and proof chain.">
+  <title>{{TITLE}} · Lean Blueprint</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Ccircle cx='9' cy='10' r='3' fill='%23fff'/%3E%3Ccircle cx='23' cy='10' r='3' fill='%23fff'/%3E%3Ccircle cx='16' cy='23' r='3' fill='%23fff'/%3E%3Cpath d='M9 10h14M9 10l7 13M23 10l-7 13' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [["$", "$"], ["\\(", "\\)"]],
+        displayMath: [["$$", "$$"], ["\\[", "\\]"]]
+      },
+      startup: { typeset: false }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+  <script defer src="vendor/d3.min.js"></script>
+  <script defer src="vendor/hpcc.min.js"></script>
+  <script defer src="vendor/d3-graphviz.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#item-list">Skip to the blueprint index</a>
+
+  <div id="app" class="app is-loading">
+    <header class="topbar">
+      <div class="brand">
+        <div class="kicker">
+          <span class="brand-mark">Lean</span>
+          <span>Blueprint · single-page reader</span>
+        </div>
+        <h1 id="paper-title">{{TITLE}}</h1>
+        <p id="paper-authors" class="authors">{{AUTHORS}}</p>
+      </div>
+      <div class="topbar-side">
+        <div class="stats" aria-label="Blueprint statistics">
+          <div class="stat" title="Total blueprint items">
+            <strong id="stat-items">—</strong>
+            <span>items</span>
+          </div>
+          <div class="stat" title="Nodes in the original dependency graph">
+            <strong id="stat-nodes">—</strong>
+            <span>graph nodes</span>
+          </div>
+          <div class="stat" title="Unique directed edges in the original dependency graph">
+            <strong id="stat-edges">—</strong>
+            <span>edges</span>
+          </div>
+        </div>
+        <nav class="legacy-links" aria-label="Legacy site links">
+          <a href="../web/index.html">Legacy statements <span aria-hidden="true">↗</span></a>
+          <a href="../web/dep_graph_document.html">Legacy dependency graph <span aria-hidden="true">↗</span></a>
+        </nav>
+      </div>
+    </header>
+
+    <section class="toolbar" aria-label="Search and critical-path filtering">
+      <div class="search-box">
+        <svg class="search-icon" viewBox="0 0 20 20" aria-hidden="true">
+          <circle cx="8.5" cy="8.5" r="5.5"></circle>
+          <path d="M12.7 12.7 17 17"></path>
+        </svg>
+        <input id="search-input" type="search" placeholder="Search labels, paper locations, or statements…" autocomplete="off" spellcheck="false" aria-label="Search labels, paper locations, or statements" aria-controls="item-list">
+        <kbd class="search-kbd" title="Press / to focus the search box">/</kbd>
+        <button id="search-clear" class="search-clear" type="button" aria-label="Clear search" title="Clear search" hidden>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"></path></svg>
+        </button>
+      </div>
+      <span id="search-count" class="search-count" role="status" aria-live="polite"></span>
+      <div class="toolbar-spacer"></div>
+      <label id="keypath-control" class="keypath-toggle" for="keypath-toggle" hidden title="Highlight the union of ancestors (including themselves) of the configured root labels, using the original graph DOT edges">
+        <input id="keypath-toggle" type="checkbox" role="switch">
+        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        <span class="toggle-copy">
+          <span id="keypath-label" class="toggle-title">Critical path</span>
+          <span class="toggle-desc">Highlight ancestors of the root labels</span>
+        </span>
+      </label>
+      <button id="list-toggle" class="list-toggle" type="button" aria-controls="sidebar" aria-expanded="false">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"></path></svg>
+        <span>Index</span>
+      </button>
+    </section>
+
+    <main id="workspace" class="workspace">
+      <aside id="sidebar" class="sidebar" aria-label="Blueprint index">
+        <div class="sidebar-head">
+          <div>
+            <span class="eyebrow">Blueprint index</span>
+            <h2>Items</h2>
+          </div>
+          <span id="list-summary" class="list-summary"></span>
+        </div>
+        <nav id="item-list" class="item-list" aria-label="Blueprint items grouped by paper section"></nav>
+        <div id="list-empty" class="list-empty" hidden>
+          <strong>No matching items</strong>
+          <span>Try a shorter keyword, or search by label / paper line number.</span>
+          <button id="list-clear" class="text-button" type="button">Clear search</button>
+        </div>
+        <div class="sidebar-foot">
+          Groups and positions come from the original paper source. Items without a matching label are marked clearly.
+        </div>
+      </aside>
+      <button id="sidebar-scrim" class="sidebar-scrim" type="button" aria-label="Close index" hidden></button>
+
+      <section class="graph-column" aria-label="Statement dependency graph">
+        <div id="graph-card" class="graph-card">
+          <div class="graph-head">
+            <div class="graph-title-group">
+              <div class="graph-title-line">
+                <span class="eyebrow">Dependency graph</span>
+                <span id="graph-counts" class="graph-counts"></span>
+              </div>
+              <h2>Original dependency graph <span class="graph-subtitle">leanblueprint · Graphviz</span></h2>
+            </div>
+            <div class="legend" aria-label="Legend">
+              <span class="legend-title">Legend</span>
+              <span class="legend-item"><i class="legend-shape legend-box" aria-hidden="true"></i>Definition</span>
+              <span class="legend-item"><i class="legend-shape legend-ellipse" aria-hidden="true"></i>Lemma / theorem</span>
+              <span class="legend-item"><i class="legend-arrow" aria-hidden="true">→</i>premise to conclusion</span>
+              <span class="legend-item"><i class="legend-fade" aria-hidden="true"></i>faded outside focus</span>
+            </div>
+          </div>
+          <div id="graph-stage" class="graph-stage">
+            <div id="graph" class="graph" aria-label="Blueprint dependency graph"></div>
+            <div id="graph-status" class="graph-status" role="status" aria-live="polite">
+              <span class="spinner" aria-hidden="true"></span>
+              <span id="graph-status-text">Loading dependency graph…</span>
+            </div>
+            <div class="graph-hint" aria-hidden="true">
+              <span><b>Hover</b> to preview the statement</span>
+              <span><b>Click</b> to pin details</span>
+              <span class="hint-optional">wheel to zoom · drag to pan</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside id="details-panel" class="details-panel" aria-label="Item details" hidden>
+        <div class="details-topbar">
+          <span class="eyebrow">Inspector</span>
+          <div class="details-actions">
+            <button id="copy-link" class="ghost-button" type="button" hidden>
+              <svg viewBox="0 0 18 18" aria-hidden="true"><rect x="6" y="6" width="9" height="9" rx="2"></rect><path d="M12 6V4a1.5 1.5 0 0 0-1.5-1.5h-6A1.5 1.5 0 0 0 3 4v6.5A1.5 1.5 0 0 0 4.5 12H6"></path></svg>
+              <span id="copy-label">Copy link</span>
+            </button>
+            <button id="details-close" class="icon-button" type="button" aria-label="Close details" title="Close (Esc)">
+              <svg viewBox="0 0 18 18" aria-hidden="true"><path d="m4 4 10 10M14 4 4 14"></path></svg>
+            </button>
+          </div>
+        </div>
+        <div id="details-content" class="details-content"></div>
+        <div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
+      </aside>
+    </main>
+  </div>
+
+  <div id="hover-card" class="hover-card" role="tooltip" aria-hidden="true" hidden>
+    <div class="hover-head">
+      <div class="hover-title-row">
+        <span id="hover-kind" class="kind-badge"></span>
+        <strong id="hover-label" class="hover-label"></strong>
+      </div>
+      <span id="hover-index" class="hover-index"></span>
+    </div>
+    <div id="hover-meta" class="hover-meta"></div>
+    <div id="hover-body" class="hover-body math-content"></div>
+    <div id="hover-more" class="hover-more"></div>
+  </div>
+
+  <div id="math-staging" aria-hidden="true"></div>
+  <div id="fatal-error" class="fatal-error" role="alert" hidden></div>
+  <noscript>
+    <div class="fatal-error">This reader needs JavaScript to render the dependency graph and formulas.</div>
+  </noscript>
+</body>
+</html>
